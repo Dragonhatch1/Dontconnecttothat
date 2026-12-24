@@ -75,7 +75,7 @@ public class ClientProxy extends CommonProxy {
             int x = (message.chunkX << 4) + (key & 15);
             int y = key >> 8;
             int z = (message.chunkZ << 4) + (key >> 4 & 15);
-            world.markBlockRangeForRenderUpdate(x - 1, y, z - 1, x + 1, y, z + 1);
+            world.markBlockRangeForRenderUpdate(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
         }
     }
 

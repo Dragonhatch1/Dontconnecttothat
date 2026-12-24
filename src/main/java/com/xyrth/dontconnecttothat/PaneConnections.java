@@ -5,6 +5,7 @@ import net.minecraft.block.BlockFence;
 import net.minecraft.block.BlockPane;
 import net.minecraft.block.BlockWall;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemLead;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
@@ -29,7 +30,16 @@ public final class PaneConnections {
     }
 
     public static boolean isSupported(Block block) {
-        return block instanceof BlockPane || block instanceof BlockFence || block instanceof BlockWall;
+        return isPane(block) || block instanceof BlockFence || block instanceof BlockWall;
+    }
+
+    private static boolean isPane(Block block) {
+        return block instanceof BlockPane || block instanceof ToggleablePane;
+    }
+
+    private static boolean paneCanConnect(Block pane, IBlockAccess world, int nx, int y, int nz, ForgeDirection dir) {
+        if (pane instanceof BlockPane) return ((BlockPane) pane).canPaneConnectTo(world, nx, y, nz, dir);
+        return ((ToggleablePane) pane).canPaneConnectTo(world, nx, y, nz, dir);
     }
 
     /**
@@ -45,7 +55,7 @@ public final class PaneConnections {
     }
 
     private static boolean sameFamily(Block a, Block b) {
-        return a instanceof BlockPane && b instanceof BlockPane || a instanceof BlockFence && b instanceof BlockFence
+        return isPane(a) && isPane(b) || a instanceof BlockFence && b instanceof BlockFence
             || a instanceof BlockWall && b instanceof BlockWall;
     }
 
@@ -69,17 +79,48 @@ public final class PaneConnections {
     private static boolean canConnect(Block block, World world, int nx, int y, int nz, ForgeDirection dir) {
         if (block instanceof BlockFence) return ((BlockFence) block).canConnectFenceTo(world, nx, y, nz);
         if (block instanceof BlockWall) return ((BlockWall) block).canConnectWallTo(world, nx, y, nz);
-        return ((BlockPane) block).canPaneConnectTo(world, nx, y, nz, dir);
+        return paneCanConnect(block, world, nx, y, nz, dir);
     }
 
     /** True only if no side of a pane connects and at least one side is suppressed. */
-    public static boolean isLonePost(BlockPane pane, IBlockAccess world, int x, int y, int z) {
+    public static boolean isLonePost(Block pane, IBlockAccess world, int x, int y, int z) {
         boolean suppressed = false;
         for (ForgeDirection dir : SIDES) {
             if (isSuppressed(world, x, y, z, dir)) suppressed = true;
-            else if (pane.canPaneConnectTo(world, x + dir.offsetX, y, z + dir.offsetZ, dir)) return false;
+            else if (paneCanConnect(pane, world, x + dir.offsetX, y, z + dir.offsetZ, dir)) return false;
         }
         return suppressed;
+    }
+
+    /**
+     * {@link #isLonePost} for renderers that only connect to blocks, not to solid sides, like Chisel's. Such a renderer
+     * draws a full cross when nothing connects, which would show the sides that were turned off.
+     */
+    public static boolean isLonePostByBlock(BlockPane pane, IBlockAccess world, int x, int y, int z) {
+        boolean suppressed = false;
+        for (ForgeDirection dir : SIDES) {
+            if (isSuppressed(world, x, y, z, dir)) suppressed = true;
+            else if (pane.canPaneConnectToBlock(world.getBlock(x + dir.offsetX, y, z + dir.offsetZ))) return false;
+        }
+        return suppressed;
+    }
+
+    /**
+     * What a pane renderer at x, y, z should see at nx, ny, nz: air where a turned off side means there is no arm to
+     * join up with, either beside it or on the pane above or below.
+     */
+    public static Block blockSeenByPane(IBlockAccess world, int nx, int ny, int nz, int x, int y, int z) {
+        Block block = world.getBlock(nx, ny, nz);
+        if (nx == x && nz == z) {
+            return block instanceof BlockPane && isLonePostByBlock((BlockPane) block, world, nx, ny, nz) ? Blocks.air
+                : block;
+        }
+        for (ForgeDirection dir : SIDES) {
+            if (x + dir.offsetX == nx && z + dir.offsetZ == nz) {
+                return isSuppressed(world, x, ny, z, dir) ? Blocks.air : block;
+            }
+        }
+        return block;
     }
 
     /**
