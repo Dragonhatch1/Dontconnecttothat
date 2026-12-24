@@ -1,0 +1,5 @@
+// Dev-only mods: present at compile time and in runClient/runServer, never published.
+dependencies {
+    devOnlyNonPublishable("com.github.GTNewHorizons:Angelica:2.2.61:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:spark:1.0.5:dev")
+}
