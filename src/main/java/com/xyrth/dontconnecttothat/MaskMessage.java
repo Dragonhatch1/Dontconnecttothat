@@ -46,7 +46,12 @@ public class MaskMessage implements IMessage {
         chunkX = buf.readInt();
         chunkZ = buf.readInt();
         snapshot = buf.readBoolean();
-        entries = new int[buf.readInt()];
+        // Forge decodes this on the server too, so a client could send any count.
+        int count = buf.readInt();
+        if (count < 0 || count > buf.readableBytes() / 4) {
+            throw new IllegalArgumentException("Bad mask count: " + count);
+        }
+        entries = new int[count];
         for (int i = 0; i < entries.length; i++) entries[i] = buf.readInt();
     }
 

@@ -44,6 +44,8 @@ public final class MaskStorage {
     static int get(IBlockAccess access, int x, int y, int z) {
         if (y < 0 || y > 255) return 0;
         if (access instanceof World && !((World) access).isRemote) {
+            // Other mods' fake worlds may have no chunk provider, and never have masks.
+            if (!(access instanceof WorldServer)) return 0;
             World world = (World) access;
             if (!world.blockExists(x, y, z)) return 0;
             Integer mask = masks(world.getChunkFromBlockCoords(x, z)).get(key(x, y, z));

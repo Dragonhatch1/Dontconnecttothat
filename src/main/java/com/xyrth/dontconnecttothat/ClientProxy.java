@@ -55,24 +55,27 @@ public class ClientProxy extends CommonProxy {
     }
 
     private void apply(MaskMessage message) {
+        // The chunk or world may have been unloaded since the message arrived; storing it now would leave stale masks.
+        World world = Minecraft.getMinecraft().theWorld;
+        if (world == null || world.provider.dimensionId != message.dimension) return;
+        // An unloaded chunk is an EmptyChunk here; the client's chunkExists is always true.
+        if (world.getChunkFromChunkCoords(message.chunkX, message.chunkZ)
+            .isEmpty()) return;
+
         Map<Integer, Integer> masks = dimensions.computeIfAbsent(message.dimension, d -> new ConcurrentHashMap<>())
             .computeIfAbsent(chunkKey(message.chunkX, message.chunkZ), c -> new ConcurrentHashMap<>());
         if (message.snapshot) masks.clear();
 
-        World world = Minecraft.getMinecraft().theWorld;
-        boolean visible = world != null && world.provider.dimensionId == message.dimension;
         for (int packed : message.entries) {
             int key = packed & 0xFFFF;
             int mask = packed >>> 16;
             if (mask == 0) masks.remove(key);
             else masks.put(key, mask);
 
-            if (visible) {
-                int x = (message.chunkX << 4) + (key & 15);
-                int y = key >> 8;
-                int z = (message.chunkZ << 4) + (key >> 4 & 15);
-                world.markBlockRangeForRenderUpdate(x - 1, y, z - 1, x + 1, y, z + 1);
-            }
+            int x = (message.chunkX << 4) + (key & 15);
+            int y = key >> 8;
+            int z = (message.chunkZ << 4) + (key >> 4 & 15);
+            world.markBlockRangeForRenderUpdate(x - 1, y, z - 1, x + 1, y, z + 1);
         }
     }
 
