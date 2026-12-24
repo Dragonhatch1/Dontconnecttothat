@@ -33,6 +33,13 @@ public class LateMixinLoader implements ILateMixinLoader {
             mixins.add("MixinExtraUtilsCurtain");
             if (loadedMods.contains("ForgeMultipart")) mixins.add("MixinExtraUtilsParts");
         }
+        if (loadedMods.contains("ExtraTrees")) {
+            mixins.add("MixinBinnieHedge");
+            if (client) {
+                mixins.add("MixinBinnieFenceRenderer");
+                mixins.add("MixinBinnieHedgeRenderer");
+            }
+        }
         return mixins;
     }
 }

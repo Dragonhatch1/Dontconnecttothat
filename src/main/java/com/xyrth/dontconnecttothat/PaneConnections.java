@@ -40,6 +40,7 @@ public final class PaneConnections {
         if (block instanceof BlockFence) return BlockFence.class;
         if (block instanceof BlockWall) return BlockWall.class;
         if (block instanceof ToggleableCurtain) return ToggleableCurtain.class;
+        if (block instanceof ToggleableHedge) return ToggleableHedge.class;
         ToggleablePart part = MultipartParts.find(world, x, y, z);
         return part == null ? null : part.getClass();
     }
@@ -97,6 +98,7 @@ public final class PaneConnections {
             Block neighbor = world.getBlock(nx, y, nz);
             return neighbor == block || neighbor.isOpaqueCube();
         }
+        if (block instanceof ToggleableHedge) return ((ToggleableHedge) block).canConnectFenceTo(world, nx, y, nz);
         ToggleablePart part = MultipartParts.find(world, x, y, z);
         return part != null && part.shouldConnect(nx, y, nz, dir.ordinal());
     }

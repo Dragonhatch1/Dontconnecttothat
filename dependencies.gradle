@@ -7,6 +7,7 @@ dependencies {
     compileOnly("com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev")
     devOnlyNonPublishable("com.github.GTNewHorizons:TinkersConstruct:1.15.10-GTNH:dev")
     devOnlyNonPublishable("com.github.GTNewHorizons:Chisel:2.18.7-GTNH:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:Binnie:2.7.4:dev")
     devOnlyNonPublishable("com.github.GTNewHorizons:Angelica:2.2.61:dev")
     devOnlyNonPublishable("com.github.GTNewHorizons:spark:1.0.5:dev")
     devOnlyNonPublishable("ganymedes01.etfuturum:Et-Futurum-Requiem:2.7.12-GTNH:dev")
