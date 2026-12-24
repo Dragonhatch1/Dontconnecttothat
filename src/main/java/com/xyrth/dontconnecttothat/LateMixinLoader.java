@@ -28,6 +28,11 @@ public class LateMixinLoader implements ILateMixinLoader {
             mixins.add("MixinTinkersPane");
             if (client) mixins.add("MixinTinkersPaneRenderer");
         }
+        if (loadedMods.contains("ExtraUtilities")) {
+            mixins.add("MixinExtraUtilsBox");
+            mixins.add("MixinExtraUtilsCurtain");
+            if (loadedMods.contains("ForgeMultipart")) mixins.add("MixinExtraUtilsParts");
+        }
         return mixins;
     }
 }

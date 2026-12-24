@@ -1,5 +1,12 @@
 // Dev-only mods: present at compile time and in runClient/runServer, never published.
 dependencies {
+    // Not on any Maven we use: put the jar in libs/ (ignored by git). Builds still work without it.
+    if (file("libs/extrautilities-1.2.12.jar").exists()) {
+        devOnlyNonPublishable(rfg.deobf(files("libs/extrautilities-1.2.12.jar")))
+    }
+    // MultipartParts looks into multipart blocks. Only used when the mod is installed.
+    compileOnly("com.github.GTNewHorizons:ForgeMultipart:2.0.0:dev")
+    compileOnly("com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev")
     devOnlyNonPublishable("com.github.GTNewHorizons:TinkersConstruct:1.15.10-GTNH:dev")
     devOnlyNonPublishable("com.github.GTNewHorizons:Chisel:2.18.7-GTNH:dev")
     devOnlyNonPublishable("com.github.GTNewHorizons:Angelica:2.2.61:dev")

@@ -29,8 +29,19 @@ public final class PaneConnections {
         return 1 << (dir.ordinal() - 2);
     }
 
-    public static boolean isSupported(Block block) {
-        return isPane(block) || block instanceof BlockFence || block instanceof BlockWall;
+    public static boolean isSupported(IBlockAccess world, int x, int y, int z) {
+        return family(world, x, y, z) != null;
+    }
+
+    /** What the thing at this position can link with, or null if it can't be toggled. */
+    private static Object family(IBlockAccess world, int x, int y, int z) {
+        Block block = world.getBlock(x, y, z);
+        if (isPane(block)) return BlockPane.class;
+        if (block instanceof BlockFence) return BlockFence.class;
+        if (block instanceof BlockWall) return BlockWall.class;
+        if (block instanceof ToggleableCurtain) return ToggleableCurtain.class;
+        ToggleablePart part = MultipartParts.find(world, x, y, z);
+        return part == null ? null : part.getClass();
     }
 
     private static boolean isPane(Block block) {
@@ -50,13 +61,12 @@ public final class PaneConnections {
         if ((MaskStorage.get(world, x, y, z) & bit(dir)) != 0) return true;
         int nx = x + dir.offsetX;
         int nz = z + dir.offsetZ;
-        return (MaskStorage.get(world, nx, y, nz) & bit(dir.getOpposite())) != 0
-            && sameFamily(world.getBlock(x, y, z), world.getBlock(nx, y, nz));
+        return (MaskStorage.get(world, nx, y, nz) & bit(dir.getOpposite())) != 0 && sameFamily(world, x, y, z, nx, nz);
     }
 
-    private static boolean sameFamily(Block a, Block b) {
-        return isPane(a) && isPane(b) || a instanceof BlockFence && b instanceof BlockFence
-            || a instanceof BlockWall && b instanceof BlockWall;
+    private static boolean sameFamily(IBlockAccess world, int x, int y, int z, int nx, int nz) {
+        Object family = family(world, x, y, z);
+        return family != null && family == family(world, nx, y, nz);
     }
 
     /** Stands in for a pane's connection check, so mods that override it are covered too. */
@@ -76,10 +86,25 @@ public final class PaneConnections {
         return false;
     }
 
-    private static boolean canConnect(Block block, World world, int nx, int y, int nz, ForgeDirection dir) {
+    private static boolean canConnect(World world, int x, int y, int z, ForgeDirection dir) {
+        Block block = world.getBlock(x, y, z);
+        int nx = x + dir.offsetX;
+        int nz = z + dir.offsetZ;
         if (block instanceof BlockFence) return ((BlockFence) block).canConnectFenceTo(world, nx, y, nz);
         if (block instanceof BlockWall) return ((BlockWall) block).canConnectWallTo(world, nx, y, nz);
-        return paneCanConnect(block, world, nx, y, nz, dir);
+        if (isPane(block)) return paneCanConnect(block, world, nx, y, nz, dir);
+        if (block instanceof ToggleableCurtain) {
+            Block neighbor = world.getBlock(nx, y, nz);
+            return neighbor == block || neighbor.isOpaqueCube();
+        }
+        ToggleablePart part = MultipartParts.find(world, x, y, z);
+        return part != null && part.shouldConnect(nx, y, nz, dir.ordinal());
+    }
+
+    /** Multipart fences and walls keep their arms until told to work them out again. */
+    static void refresh(World world, int x, int y, int z) {
+        ToggleablePart part = MultipartParts.find(world, x, y, z);
+        if (part != null) part.reloadShape();
     }
 
     /** True only if no side of a pane connects and at least one side is suppressed. */
@@ -129,7 +154,7 @@ public final class PaneConnections {
      */
     public static boolean handleClick(Block block, World world, int x, int y, int z, EntityPlayer player, int face,
         float hitX, float hitZ) {
-        if (!isSupported(block) || !player.isSneaking()
+        if (!player.isSneaking() || !isSupported(world, x, y, z)
             || player.getHeldItem() != null
             || !player.capabilities.allowEdit) {
             return false;
@@ -142,7 +167,6 @@ public final class PaneConnections {
     }
 
     private static void toggle(World world, int x, int y, int z, int face, float hitX, float hitZ) {
-        Block block = world.getBlock(x, y, z);
         ForgeDirection dir = chooseSide(world, x, y, z, ForgeDirection.getOrientation(face), hitX, hitZ);
         if (dir == null) return;
 
@@ -150,15 +174,17 @@ public final class PaneConnections {
         int nz = z + dir.offsetZ;
         if (isSuppressed(world, x, y, z, dir)) {
             MaskStorage.set(world, x, y, z, MaskStorage.get(world, x, y, z) & ~bit(dir));
-            if (sameFamily(block, world.getBlock(nx, y, nz))) {
+            if (sameFamily(world, x, y, z, nx, nz)) {
                 int neighbourMask = MaskStorage.get(world, nx, y, nz);
                 if (neighbourMask != 0) {
                     MaskStorage.set(world, nx, y, nz, neighbourMask & ~bit(dir.getOpposite()));
                 }
             }
-        } else if (canConnect(block, world, nx, y, nz, dir)) {
+        } else if (canConnect(world, x, y, z, dir)) {
             MaskStorage.set(world, x, y, z, MaskStorage.get(world, x, y, z) | bit(dir));
         }
+        refresh(world, x, y, z);
+        refresh(world, nx, y, nz);
     }
 
     /** The hit position arrives rounded down to 1/16 of a block, hence the 1/32 tolerance. */

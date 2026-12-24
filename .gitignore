@@ -105,3 +105,6 @@ addon.late.local.gradle.kts
 *.ipr
 *.iws
 layout.json
+
+# Other mods' jars for the dev environment, not ours to publish
+/libs/*.jar

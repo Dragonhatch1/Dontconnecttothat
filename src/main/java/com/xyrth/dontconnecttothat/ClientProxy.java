@@ -8,6 +8,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
@@ -75,6 +76,10 @@ public class ClientProxy extends CommonProxy {
             int x = (message.chunkX << 4) + (key & 15);
             int y = key >> 8;
             int z = (message.chunkZ << 4) + (key >> 4 & 15);
+            PaneConnections.refresh(world, x, y, z);
+            for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+                if (dir.offsetY == 0) PaneConnections.refresh(world, x + dir.offsetX, y, z + dir.offsetZ);
+            }
             world.markBlockRangeForRenderUpdate(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
         }
     }
