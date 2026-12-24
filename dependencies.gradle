@@ -2,4 +2,5 @@
 dependencies {
     devOnlyNonPublishable("com.github.GTNewHorizons:Angelica:2.2.61:dev")
     devOnlyNonPublishable("com.github.GTNewHorizons:spark:1.0.5:dev")
+    devOnlyNonPublishable("ganymedes01.etfuturum:Et-Futurum-Requiem:2.7.12-GTNH:dev")
 }

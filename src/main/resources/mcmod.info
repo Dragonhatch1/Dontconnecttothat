@@ -3,7 +3,7 @@
 	"modList": [{
 		"modid": "${modId}",
 		"name": "${modName}",
-		"description": "Sneak and right-click glass panes, iron bars or fences with an empty hand to turn a side connection off or back on.",
+		"description": "Sneak and right-click glass panes, iron bars, fences or walls with an empty hand to turn a side connection off or back on.",
 		"version": "${modVersion}",
 		"mcversion": "${minecraftVersion}",
 		"url": "",

@@ -3,17 +3,16 @@ package com.xyrth.dontconnecttothat;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockFence;
 import net.minecraft.block.BlockPane;
-import net.minecraft.init.Blocks;
+import net.minecraft.block.BlockWall;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemLead;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import cpw.mods.fml.common.registry.GameRegistry;
-
 /**
- * Shared logic for panes and fences. Each one keeps a "disabled" bit per horizontal side; a mask of 0 is vanilla
- * behaviour. For clear panes, iron bars and fences the mask is the block metadata. Stained panes need their metadata
- * for the colour, so each non-zero mask is a separate hidden block.
+ * Shared logic for panes, fences and walls, including other mods' subclasses. Each block can have a "disabled" bit per
+ * horizontal side; a mask of 0 is vanilla behaviour. The masks are kept by {@link MaskStorage}.
  */
 public final class PaneConnections {
 
@@ -23,89 +22,58 @@ public final class PaneConnections {
     private static final ForgeDirection[] SIDES = { ForgeDirection.NORTH, ForgeDirection.SOUTH, ForgeDirection.WEST,
         ForgeDirection.EAST };
 
-    /** Indexed by mask; index 0 stays empty because that is the vanilla block. */
-    private static final Block[] TOGGLED_STAINED = new Block[16];
-
     private PaneConnections() {}
-
-    static void registerBlocks() {
-        for (int mask = 1; mask < TOGGLED_STAINED.length; mask++) {
-            TOGGLED_STAINED[mask] = new BlockToggledStainedPane(mask);
-            GameRegistry.registerBlock(TOGGLED_STAINED[mask], null, "toggled_stained_pane_" + mask);
-        }
-    }
 
     private static int bit(ForgeDirection dir) {
         return 1 << (dir.ordinal() - 2);
     }
 
     public static boolean isSupported(Block block) {
-        return storesMaskInMeta(block) || block == Blocks.stained_glass_pane
-            || block instanceof BlockToggledStainedPane;
-    }
-
-    public static boolean storesMaskInMeta(Block block) {
-        return block == Blocks.glass_pane || block == Blocks.iron_bars || isFence(block);
-    }
-
-    private static boolean isFence(Block block) {
-        return block == Blocks.fence || block == Blocks.nether_brick_fence;
-    }
-
-    private static int getMask(IBlockAccess world, int x, int y, int z) {
-        Block block = world.getBlock(x, y, z);
-        if (storesMaskInMeta(block)) return world.getBlockMetadata(x, y, z) & 15;
-        if (block instanceof BlockToggledStainedPane) return ((BlockToggledStainedPane) block).mask;
-        return 0;
-    }
-
-    private static void setMask(World world, int x, int y, int z, int mask) {
-        // Flag 2 syncs to clients; the re-render it triggers also covers the neighbouring blocks.
-        if (storesMaskInMeta(world.getBlock(x, y, z))) {
-            world.setBlockMetadataWithNotify(x, y, z, mask, 2);
-        } else {
-            Block variant = mask == 0 ? Blocks.stained_glass_pane : TOGGLED_STAINED[mask];
-            world.setBlock(x, y, z, variant, world.getBlockMetadata(x, y, z), 2);
-        }
+        return block instanceof BlockPane || block instanceof BlockFence || block instanceof BlockWall;
     }
 
     /**
-     * True if this block, or the supported block on that side, has turned the link off. Panes and fences never link to
-     * each other, so a neighbour's mask only counts within the same family.
+     * True if this block, or the supported block on that side, has turned the link off. Different families never link
+     * to each other, so a neighbour's mask only counts within the same one.
      */
     public static boolean isSuppressed(IBlockAccess world, int x, int y, int z, ForgeDirection dir) {
-        if ((getMask(world, x, y, z) & bit(dir)) != 0) return true;
+        if ((MaskStorage.get(world, x, y, z) & bit(dir)) != 0) return true;
         int nx = x + dir.offsetX;
         int nz = z + dir.offsetZ;
-        return sameFamily(world.getBlock(x, y, z), world.getBlock(nx, y, nz))
-            && (getMask(world, nx, y, nz) & bit(dir.getOpposite())) != 0;
+        return (MaskStorage.get(world, nx, y, nz) & bit(dir.getOpposite())) != 0
+            && sameFamily(world.getBlock(x, y, z), world.getBlock(nx, y, nz));
     }
 
     private static boolean sameFamily(Block a, Block b) {
-        return isFence(a) == isFence(b);
+        return a instanceof BlockPane && b instanceof BlockPane || a instanceof BlockFence && b instanceof BlockFence
+            || a instanceof BlockWall && b instanceof BlockWall;
+    }
+
+    /** Stands in for a pane's connection check, so mods that override it are covered too. */
+    public static boolean paneConnects(BlockPane pane, IBlockAccess world, int nx, int y, int nz, ForgeDirection dir) {
+        return !isSuppressed(world, nx - dir.offsetX, y, nz - dir.offsetZ, dir)
+            && pane.canPaneConnectTo(world, nx, y, nz, dir);
     }
 
     /**
-     * Stands in for the fence's own connection check, which gets no side. nx and nz are the neighbour's coordinates, x
-     * and z the fence's.
+     * For fences and walls, whose connection checks get no side. nx and nz are the neighbour's coordinates, x and z the
+     * block's own.
      */
-    public static boolean fenceConnects(BlockFence fence, IBlockAccess world, int nx, int y, int nz, int x, int z) {
-        if (isFence(fence)) {
-            for (ForgeDirection dir : SIDES) {
-                if (x + dir.offsetX == nx && z + dir.offsetZ == nz && isSuppressed(world, x, y, z, dir)) return false;
-            }
+    public static boolean isCutOff(IBlockAccess world, int nx, int y, int nz, int x, int z) {
+        for (ForgeDirection dir : SIDES) {
+            if (x + dir.offsetX == nx && z + dir.offsetZ == nz) return isSuppressed(world, x, y, z, dir);
         }
-        return fence.canConnectFenceTo(world, nx, y, nz);
+        return false;
     }
 
     private static boolean canConnect(Block block, World world, int nx, int y, int nz, ForgeDirection dir) {
         if (block instanceof BlockFence) return ((BlockFence) block).canConnectFenceTo(world, nx, y, nz);
+        if (block instanceof BlockWall) return ((BlockWall) block).canConnectWallTo(world, nx, y, nz);
         return ((BlockPane) block).canPaneConnectTo(world, nx, y, nz, dir);
     }
 
-    /** True only if no side connects and at least one side is suppressed. */
+    /** True only if no side of a pane connects and at least one side is suppressed. */
     public static boolean isLonePost(BlockPane pane, IBlockAccess world, int x, int y, int z) {
-        if (!isSupported(pane)) return false;
         boolean suppressed = false;
         for (ForgeDirection dir : SIDES) {
             if (isSuppressed(world, x, y, z, dir)) suppressed = true;
@@ -114,23 +82,41 @@ public final class PaneConnections {
         return suppressed;
     }
 
-    /** Server side only. Turns the side the player aimed at on or off. */
-    public static void toggle(World world, int x, int y, int z, int face, float hitX, float hitZ) {
+    /**
+     * Sneak + empty hand on a supported block toggles the side aimed at. Returns false for any other click, which then
+     * behaves as it normally would. Only the server changes anything.
+     */
+    public static boolean handleClick(Block block, World world, int x, int y, int z, EntityPlayer player, int face,
+        float hitX, float hitZ) {
+        if (!isSupported(block) || !player.isSneaking()
+            || player.getHeldItem() != null
+            || !player.capabilities.allowEdit) {
+            return false;
+        }
+        // Tying up leashed mobs uses the same click on a fence, so it goes first.
+        if (!world.isRemote && !(block instanceof BlockFence && ItemLead.func_150909_a(player, world, x, y, z))) {
+            toggle(world, x, y, z, face, hitX, hitZ);
+        }
+        return true;
+    }
+
+    private static void toggle(World world, int x, int y, int z, int face, float hitX, float hitZ) {
         Block block = world.getBlock(x, y, z);
-        if (!isSupported(block)) return;
         ForgeDirection dir = chooseSide(world, x, y, z, ForgeDirection.getOrientation(face), hitX, hitZ);
         if (dir == null) return;
 
         int nx = x + dir.offsetX;
         int nz = z + dir.offsetZ;
         if (isSuppressed(world, x, y, z, dir)) {
-            setMask(world, x, y, z, getMask(world, x, y, z) & ~bit(dir));
-            Block neighbour = world.getBlock(nx, y, nz);
-            if (isSupported(neighbour) && sameFamily(block, neighbour)) {
-                setMask(world, nx, y, nz, getMask(world, nx, y, nz) & ~bit(dir.getOpposite()));
+            MaskStorage.set(world, x, y, z, MaskStorage.get(world, x, y, z) & ~bit(dir));
+            if (sameFamily(block, world.getBlock(nx, y, nz))) {
+                int neighbourMask = MaskStorage.get(world, nx, y, nz);
+                if (neighbourMask != 0) {
+                    MaskStorage.set(world, nx, y, nz, neighbourMask & ~bit(dir.getOpposite()));
+                }
             }
         } else if (canConnect(block, world, nx, y, nz, dir)) {
-            setMask(world, x, y, z, getMask(world, x, y, z) | bit(dir));
+            MaskStorage.set(world, x, y, z, MaskStorage.get(world, x, y, z) | bit(dir));
         }
     }
 

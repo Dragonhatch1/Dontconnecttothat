@@ -6,8 +6,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockPane;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
@@ -16,6 +14,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -28,28 +27,28 @@ public abstract class MixinBlockPane extends Block {
         super(material);
     }
 
-    /** x, y, z are the neighbour's coordinates. Forge added this method, so it has no obfuscated name. */
+    /**
+     * For mods' own renderers, which call this directly. x, y, z are the neighbour's coordinates. Forge added this
+     * method, so it has no obfuscated name.
+     */
     @Inject(method = "canPaneConnectTo", at = @At("HEAD"), cancellable = true, remap = false)
     private void dctt$checkDisabled(IBlockAccess world, int x, int y, int z, ForgeDirection dir,
         CallbackInfoReturnable<Boolean> cir) {
         int px = x - dir.offsetX;
         int pz = z - dir.offsetZ;
-        if (PaneConnections.isSupported(this) && world.getBlock(px, y, pz) == this
-            && PaneConnections.isSuppressed(world, px, y, pz, dir)) {
+        if (world.getBlock(px, y, pz) == this && PaneConnections.isSuppressed(world, px, y, pz, dir)) {
             cir.setReturnValue(false);
         }
     }
 
-    @Override
-    public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hitX,
-        float hitY, float hitZ) {
-        if (!PaneConnections.isSupported(this) || !player.isSneaking()
-            || player.getHeldItem() != null
-            || !player.capabilities.allowEdit) {
-            return super.onBlockActivated(world, x, y, z, player, side, hitX, hitY, hitZ);
-        }
-        if (!world.isRemote) PaneConnections.toggle(world, x, y, z, side, hitX, hitZ);
-        return true;
+    @Redirect(
+        method = { "setBlockBoundsBasedOnState", "addCollisionBoxesToList" },
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/block/BlockPane;canPaneConnectTo(Lnet/minecraft/world/IBlockAccess;IIILnet/minecraftforge/common/util/ForgeDirection;)Z",
+            remap = false))
+    private boolean dctt$arms(BlockPane pane, IBlockAccess world, int nx, int y, int nz, ForgeDirection dir) {
+        return PaneConnections.paneConnects(pane, world, nx, y, nz, dir);
     }
 
     @Inject(method = "setBlockBoundsBasedOnState", at = @At("HEAD"), cancellable = true)
@@ -81,12 +80,5 @@ public abstract class MixinBlockPane extends Block {
             if (mask.intersectsWith(post)) ((List<AxisAlignedBB>) list).add(post);
             ci.cancel();
         }
-    }
-
-    /** Silk Touch copies metadata to the drop, which would stop toggled panes stacking with normal ones. */
-    @Inject(method = "createStackedBlock", at = @At("HEAD"), cancellable = true)
-    private void dctt$dropWithoutMask(int meta, CallbackInfoReturnable<ItemStack> cir) {
-        // Vanilla stained panes keep their colour in the metadata, so they are left alone.
-        if (PaneConnections.storesMaskInMeta(this)) cir.setReturnValue(new ItemStack(this, 1, 0));
     }
 }

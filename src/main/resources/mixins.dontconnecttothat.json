@@ -6,7 +6,7 @@
   "target": "@env(DEFAULT)",
   "compatibilityLevel": "JAVA_8",
   "injectors": { "defaultRequire": 1 },
-  "mixins": ["MixinBlockFence", "MixinBlockPane"],
-  "client": ["MixinRenderBlocks"],
+  "mixins": ["MixinBlockFence", "MixinBlockPane", "MixinBlockWall", "MixinChunk", "MixinItemInWorldManager"],
+  "client": ["MixinPlayerControllerMP", "MixinRenderBlocks"],
   "server": []
 }

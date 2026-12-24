@@ -4,11 +4,13 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockFence;
 import net.minecraft.block.BlockPane;
 import net.minecraft.block.BlockStainedGlassPane;
+import net.minecraft.block.BlockWall;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.IBlockAccess;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -32,7 +34,7 @@ public abstract class MixinRenderBlocks {
     @Shadow
     public abstract boolean hasOverrideBlockTexture();
 
-    /** Iron bars. */
+    /** Iron bars and other panes using this renderer. */
     @Inject(method = "renderBlockPane", at = @At("HEAD"), cancellable = true)
     private void dctt$renderBars(BlockPane block, int x, int y, int z, CallbackInfoReturnable<Boolean> cir) {
         if (PaneConnections.isLonePost(block, blockAccess, x, y, z)) {
@@ -51,13 +53,33 @@ public abstract class MixinRenderBlocks {
     }
 
     @Redirect(
+        method = { "renderBlockPane", "renderBlockStainedGlassPane" },
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/block/BlockPane;canPaneConnectTo(Lnet/minecraft/world/IBlockAccess;IIILnet/minecraftforge/common/util/ForgeDirection;)Z",
+            remap = false))
+    private boolean dctt$paneArms(BlockPane pane, IBlockAccess world, int nx, int ny, int nz, ForgeDirection dir) {
+        return PaneConnections.paneConnects(pane, world, nx, ny, nz, dir);
+    }
+
+    @Redirect(
         method = "renderBlockFence",
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/block/BlockFence;canConnectFenceTo(Lnet/minecraft/world/IBlockAccess;III)Z"))
     private boolean dctt$fenceArms(BlockFence fence, IBlockAccess world, int nx, int ny, int nz, BlockFence block,
         int x, int y, int z) {
-        return PaneConnections.fenceConnects(fence, world, nx, ny, nz, x, z);
+        return !PaneConnections.isCutOff(world, nx, ny, nz, x, z) && fence.canConnectFenceTo(world, nx, ny, nz);
+    }
+
+    @Redirect(
+        method = "renderBlockWall",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/block/BlockWall;canConnectWallTo(Lnet/minecraft/world/IBlockAccess;III)Z"))
+    private boolean dctt$wallArms(BlockWall wall, IBlockAccess world, int nx, int ny, int nz, BlockWall block, int x,
+        int y, int z) {
+        return !PaneConnections.isCutOff(world, nx, ny, nz, x, z) && wall.canConnectWallTo(world, nx, ny, nz);
     }
 
     private void dctt$drawPost(BlockPane block, int x, int y, int z) {
